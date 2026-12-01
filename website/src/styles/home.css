@@ -59,6 +59,18 @@ h1 { font-size: clamp(44px, 11.6vw, 84px); line-height: 1; font-weight: 720; let
 .stage-leave { background: var(--surface-3); color: var(--muted); font: 600 13px/1 var(--sans); }
 .stage-leave kbd { color: var(--text); border-color: var(--line-strong); }
 @media (max-width: 599px), (hover: none) { .stage-leave { display: none; } }
+/* "Try pressing…": a handwritten note across the grown stage's top, with keys that can be clicked too. */
+.try-keys { position: absolute; top: calc(10px - var(--stage-top, 0px)); left: 50%; z-index: 115; translate: -50% 0; rotate: -1.2deg; display: grid; justify-items: center; gap: 2px; max-width: min(640px, calc(100% - 340px)); color: var(--text); text-align: center; pointer-events: none; animation: try-in 420ms cubic-bezier(.22, 1, .36, 1) both; }
+.try-keys[hidden] { display: none; }
+.try-lines { display: grid; gap: 2px; font: 600 25px/1.25 "Caveat", "Bradley Hand", cursive; }
+.try-key { display: inline-flex; gap: 3px; margin: 0 4px; padding: 0; border: 0; background: none; vertical-align: 3px; cursor: pointer; pointer-events: auto; rotate: 1.2deg; transition: translate 120ms ease; }
+.try-key kbd { min-width: 26px; height: 26px; padding: 0 7px; border-radius: 7px; background: var(--surface-2); box-shadow: inset 0 -2px 0 var(--line-strong), 0 0 0 1px var(--line-strong); color: var(--text); font: 600 13px/26px var(--sans); text-align: center; }
+.try-key:hover { translate: 0 -2px; }
+.try-key:hover kbd { box-shadow: inset 0 -2px 0 var(--line-strong), 0 0 0 1.5px var(--accent-solid, var(--line-strong)); }
+.try-key:active { translate: 0 1px; }
+.try-key:active kbd { box-shadow: inset 0 -.5px 0 var(--line-strong), 0 0 0 1px var(--line-strong); }
+@keyframes try-in { from { opacity: 0; translate: -50% -6px; } }
+@media (max-width: 899px), (hover: none) { .try-keys { display: none; } }
 /* "Draw here", the pill that follows the pointer over the stage until the visitor joins in: the accent, as on the
    page's main button and the Drawing chip, in both themes. */
 .stage-invite { --stage-invite-bg: var(--accent-fill); --stage-invite-fg: var(--on-accent); padding: 9px 15px; font: 650 14px/1 var(--sans); box-shadow: inset 0 1px 0 var(--sheen), 0 12px 24px -10px var(--accent-shadow), 0 4px 10px -4px var(--dip); }

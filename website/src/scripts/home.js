@@ -95,9 +95,8 @@ const ink = createInk({ surface: desk, toolbarParent: dock, toolbarPosition: "ab
 // Once the visitor joins in (a press on the stage or its toolbar, one of the app's keys, "Try it here"), the desk's
 // frame opens up to fill the window, and scrolling brings it back. The desk itself does not move: in index.html the
 // panel, the cue's ring and the dock carry data-stage-frame and the mode chip data-stage-corner.
-// The hint beside the frame's shrink button: in Draw the first Esc stops drawing, so it takes two to leave.
-const leaveWords = () => desk.dataset.mode === "draw" ? "Press <kbd>Esc</kbd> twice or scroll to leave" : "Press <kbd>Esc</kbd> or scroll to leave";
-const stage = growingStage({ ink, surface: desk, tries: "[data-try]", motion: () => motion, invite: "Draw here", leave: leaveWords });
+// The page's own handwritten note says how to leave (below), so the module's plain hint stays empty.
+const stage = growingStage({ ink, surface: desk, tries: "[data-try]", motion: () => motion, invite: "Draw here", leave: "" });
 // Joining in ends the script and lays the desk flat (the frame grows only once it is).
 stage.on("join", () => takeOver());
 
@@ -314,6 +313,7 @@ const setRunning = (running) => {
   $("b", replay).textContent = running ? "Pause" : "Replay";
   // While the script plays, Draw is shown but the stage takes no presses: a swipe over it still scrolls the page.
   desk.classList.toggle("is-scripted", running);
+  tryKeys();
 };
 // The script runs only while its stage can be seen: off screen, or with the tab in the background, it holds at the
 // next pause and goes on from there.
@@ -714,9 +714,44 @@ ink.on("hide", async (hidden) => {
 showAll.addEventListener("click", () => { takeOver(false); ink.setMode("draw"); });
 ink.on("shortcut", () => { if (!scripted()) takeOver(); });
 const MODE_WORDS = { use: "Using apps.", draw: "Drawing." };
+// "Try pressing…": a handwritten note on the grown stage with the keys for what the visitor can do next, for their
+// platform. Each key can be clicked too.
+const tryNote = $("#try-keys"), mac = root.dataset.platform !== "windows";
+const CAPS = { ctrl: mac ? "⌃" : "Ctrl", shift: mac ? "⇧" : "Shift", esc: "Esc" };
+const SENDS = {
+  draw: { code: "Digit2", key: "@", ctrlKey: true, shiftKey: true },
+  hide: { code: "Digit2", key: "2", ctrlKey: true },
+  esc: { code: "Escape", key: "Escape" },
+};
+const keyButton = (action, caps, label) => `<button type="button" class="try-key" data-send="${action}" aria-label="${label}">${caps.map((c) => `<kbd>${CAPS[c] || c}</kbd>`).join("")}</button>`;
+let tryShown = "";
+function tryKeys() {
+  if (!tryNote) return;
+  const grown = stage.state !== "small", hidden = ink.state.hidden, mode = desk.dataset.mode;
+  const lines = !grown || scripted() ? null
+    : hidden ? [`${keyButton("hide", ["ctrl", "2"], "Show drawings and tools")} brings it all back`]
+    : mode === "draw" ? [`try ${keyButton("esc", ["esc"], "Use apps")} to click around the apps`, `or ${keyButton("hide", ["ctrl", "2"], "Hide drawings and tools")} to hide it all`]
+    : [`try ${keyButton("draw", ["ctrl", "shift", "2"], "Draw")} to draw again`, `${keyButton("hide", ["ctrl", "2"], "Hide drawings and tools")} hides it all, ${keyButton("esc", ["esc"], "Leave the demo")} leaves`];
+  const html = lines ? `<p class="try-lines">${lines.map((l) => `<span>${l}</span>`).join("")}</p>` : "";
+  if (html === tryShown) return;
+  tryShown = html;
+  tryNote.innerHTML = html;
+  tryNote.hidden = !html;
+}
+tryNote?.addEventListener("click", (e) => {
+  const send = e.target.closest?.("[data-send]")?.dataset.send;
+  if (!send) return;
+  // The key, as if pressed: the demo answers exactly as it does to the keyboard.
+  const key = new KeyboardEvent("keydown", { ...SENDS[send], bubbles: true, cancelable: true });
+  document.dispatchEvent(key);
+  // An Esc that nothing took leaves the stage, as the real key does.
+  if (send === "esc" && !key.defaultPrevented) stage.shrink();
+});
+stage.on("change", tryKeys);
+ink.on("hide", () => tryKeys());
 ink.on("mode", (mode) => {
   desk.dataset.mode = mode;
-  stage.refresh();
+  tryKeys();
   apps.inert = mode === "draw";
   if (scripted()) return;
   if (mode === "draw") takeOver();

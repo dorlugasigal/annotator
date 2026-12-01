@@ -286,13 +286,14 @@ export function growingStage({ ink, surface, root = surface, tries = null, margi
     settling = true;
     try {
       if (!(await still())) { wants = false; warn("the surface is still tilted or moving, so the frame stays small. Flatten it in the `join` event.", surface); return; }
-      if (pressed.size) return;
+      // A shrink while it waited (the button, Esc) wins.
+      if (pressed.size || !wants) return;
       rest();
       const move = placement();
       if (Math.abs(move) > 1) {
         window.scrollBy({ top: move, behavior: moves() ? "smooth" : "instant" });
         await still();
-        if (pressed.size) return;
+        if (pressed.size || !wants) return;
       }
       wants = false;
       anchor = window.scrollY;
