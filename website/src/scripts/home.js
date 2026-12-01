@@ -95,7 +95,8 @@ const ink = createInk({ surface: desk, toolbarParent: dock, toolbarPosition: "ab
 // Once the visitor joins in (a press on the stage or its toolbar, one of the app's keys, "Try it here"), the desk's
 // frame opens up to fill the window, and scrolling brings it back. The desk itself does not move: in index.html the
 // panel, the cue's ring and the dock carry data-stage-frame and the mode chip data-stage-corner.
-const stage = growingStage({ ink, surface: desk, tries: "[data-try]", motion: () => motion, invite: "Draw here" });
+// The page's own handwritten note says how to leave (below), so the module's plain hint stays empty.
+const stage = growingStage({ ink, surface: desk, tries: "[data-try]", motion: () => motion, invite: "Draw here", leave: "" });
 // Joining in ends the script and lays the desk flat (the frame grows only once it is).
 stage.on("join", () => takeOver());
 
@@ -119,8 +120,9 @@ function wordInk() {
 function heroSteps(duration) {
   const letters = wordInk(), size = clamp(letters.h * 0.1, 3, 5.5);
   // An ellipse a little wider than the word, and just tall enough that its corners stay inside with room to spare.
+  // It is drawn Wild, the roughest the app draws, as a hand would ring the word, with a stroke more room for its wobble.
   const px = letters.h * 0.5, a = letters.w / 2 + px, b = letters.h / 2 / Math.sqrt(Math.max(0.05, 1 - (letters.w / 2 / a) ** 2)) * 0.94;
-  return [{ tool: "ellipse", around: standIn(heroInk, wordInk), padX: px, padY: b - letters.h / 2, rough: 0, size, duration }];
+  return [{ tool: "ellipse", around: standIn(heroInk, wordInk), padX: px, padY: b - letters.h / 2 + size, rough: 6, size, duration }];
 }
 
 // Theme --------------------------------------------------------------------------------------------
@@ -311,6 +313,7 @@ const setRunning = (running) => {
   $("b", replay).textContent = running ? "Pause" : "Replay";
   // While the script plays, Draw is shown but the stage takes no presses: a swipe over it still scrolls the page.
   desk.classList.toggle("is-scripted", running);
+  tryKeys();
 };
 // The script runs only while its stage can be seen: off screen, or with the tab in the background, it holds at the
 // next pause and goes on from there.
@@ -683,7 +686,8 @@ function takeOver(flat = true) {
     if (small && ink.collapsed && !ink.state.hidden) ink.setCollapsed(false);
   });
   // Lying flat is immediate, so the first stroke lands where the pointer is.
-  if (flat && !userFlat) { userFlat = true; lean.value = null; request(); }
+  // It lands now, not on the next frame: the press is mapped onto the flat plane, the same as its release.
+  if (flat && !userFlat) { userFlat = true; lean.value = lean.shown = 0; lean.apply(0); request(); }
 }
 ink.toolbar.addEventListener("pointerdown", (e) => { if (e.isTrusted) takeOver(); }, true);
 // The three keys, pressed while the script plays: the script stops and the key does what it says, whatever the
@@ -710,8 +714,44 @@ ink.on("hide", async (hidden) => {
 showAll.addEventListener("click", () => { takeOver(false); ink.setMode("draw"); });
 ink.on("shortcut", () => { if (!scripted()) takeOver(); });
 const MODE_WORDS = { use: "Using apps.", draw: "Drawing." };
+// "Try pressing…": a handwritten note on the grown stage with the keys for what the visitor can do next, for their
+// platform. Each key can be clicked too.
+const tryNote = $("#try-keys"), mac = root.dataset.platform !== "windows";
+const CAPS = { ctrl: mac ? "⌃" : "Ctrl", shift: mac ? "⇧" : "Shift", esc: "Esc" };
+const SENDS = {
+  draw: { code: "Digit2", key: "@", ctrlKey: true, shiftKey: true },
+  hide: { code: "Digit2", key: "2", ctrlKey: true },
+  esc: { code: "Escape", key: "Escape" },
+};
+const keyButton = (action, caps, label) => `<button type="button" class="try-key" data-send="${action}" aria-label="${label}">${caps.map((c) => `<kbd>${CAPS[c] || c}</kbd>`).join("")}</button>`;
+let tryShown = "";
+function tryKeys() {
+  if (!tryNote) return;
+  const grown = stage.state !== "small", hidden = ink.state.hidden, mode = desk.dataset.mode;
+  const lines = !grown || scripted() ? null
+    : hidden ? [`${keyButton("hide", ["ctrl", "2"], "Show drawings and tools")} brings it all back`]
+    : mode === "draw" ? [`try ${keyButton("esc", ["esc"], "Use apps")} to click around the apps`, `or ${keyButton("hide", ["ctrl", "2"], "Hide drawings and tools")} to hide it all`]
+    : [`try ${keyButton("draw", ["ctrl", "shift", "2"], "Draw")} to draw again`, `${keyButton("hide", ["ctrl", "2"], "Hide drawings and tools")} hides it all, ${keyButton("esc", ["esc"], "Leave the demo")} leaves`];
+  const html = lines ? `<p class="try-lines">${lines.map((l) => `<span>${l}</span>`).join("")}</p><p class="try-aside">or just scroll on to leave <span aria-hidden="true">↓</span></p>` : "";
+  if (html === tryShown) return;
+  tryShown = html;
+  tryNote.innerHTML = html;
+  tryNote.hidden = !html;
+}
+tryNote?.addEventListener("click", (e) => {
+  const send = e.target.closest?.("[data-send]")?.dataset.send;
+  if (!send) return;
+  // The key, as if pressed: the demo answers exactly as it does to the keyboard.
+  const key = new KeyboardEvent("keydown", { ...SENDS[send], bubbles: true, cancelable: true });
+  document.dispatchEvent(key);
+  // An Esc that nothing took leaves the stage, as the real key does.
+  if (send === "esc" && !key.defaultPrevented) stage.shrink();
+});
+stage.on("change", tryKeys);
+ink.on("hide", () => tryKeys());
 ink.on("mode", (mode) => {
   desk.dataset.mode = mode;
+  tryKeys();
   apps.inert = mode === "draw";
   if (scripted()) return;
   if (mode === "draw") takeOver();

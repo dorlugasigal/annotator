@@ -91,6 +91,45 @@ test("a press on the stage draws with the Pen; Escape and Control-Shift-2 switch
   await expect(desk(page)).toHaveAttribute("data-mode", "use");
 });
 
+test("the grown stage has a note with keys to try, which also work as buttons, and Esc leaves it", async ({page, isMobile}) => {
+  test.skip(isMobile, "Phones have no keyboard; the note is for a mouse and keys.");
+  await page.setViewportSize({width: 1440, height: 900});
+  await page.goto(home);
+  await expect(desk(page)).toHaveClass(/is-scripted/, {timeout: 10_000});
+  await page.locator(".win-settings").scrollIntoViewIfNeeded();
+  const box = await desk(page).boundingBox();
+  await page.mouse.click(box.x + box.width * .3, Math.min(860, box.y + box.height * .6));
+  // Grown, or nearly: a page still settling from its scroll keeps a little of the frame back.
+  await expect(desk(page)).toHaveAttribute("data-stage", /grown|between/, {timeout: 8000});
+  const note = page.locator("#try-keys");
+  await expect(note).toContainText("to click around the apps");
+  await expect(note).toContainText("scroll on to leave");
+  await note.getByRole("button", {name: "Hide drawings and tools"}).click();
+  await expect(note).toContainText("brings it all back");
+  await note.getByRole("button", {name: "Show drawings and tools"}).click();
+  await expect(desk(page)).toHaveAttribute("data-mode", "draw");
+  // The first Esc stops drawing; the next one leaves.
+  await page.keyboard.press("Escape");
+  await expect(desk(page)).toHaveAttribute("data-mode", "use");
+  await expect(note).toContainText("leaves");
+  await expect(desk(page)).not.toHaveAttribute("data-stage", "small");
+  await page.keyboard.press("Escape");
+  await expect(desk(page)).toHaveAttribute("data-stage", "small");
+});
+
+test("a click on the leaning stage leaves a dot, not a line", async ({page, isMobile}) => {
+  test.skip(isMobile, "A finger joins in with a tap, without drawing.");
+  await page.setViewportSize({width: 1440, height: 900});
+  await page.goto(home);
+  await expect(desk(page)).toHaveClass(/is-scripted/, {timeout: 10_000});
+  await expect(desk(page)).not.toHaveClass(/is-flat/);
+  const box = await desk(page).boundingBox();
+  await page.mouse.click(box.x + box.width * .3, Math.min(860, box.y + box.height * .6));
+  await expect.poll(() => marks(page).count()).toBeGreaterThan(0);
+  const size = await marks(page).last().boundingBox();
+  expect(Math.max(size.width, size.height)).toBeLessThan(10);
+});
+
 test("Try it here brings the stage into view with the Pen ready", async ({page}) => {
   await page.goto(home);
   await page.locator(".hero .get:visible").getByRole("link", {name: "Try it here"}).click();

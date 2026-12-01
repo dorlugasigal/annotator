@@ -20,7 +20,10 @@
 //   isFlat (() => true once a tilted stage lies flat; "the surface has no transform" by default),
 //   invite ("Draw here": a pill with these words that follows a mouse or pen over the stage, and rests near the
 //   stage's middle on touch screens, until the visitor joins in. It takes no input and is aria-hidden: the page's
-//   own heading says the words. Restyle it as .stage-invite, or set --stage-invite-bg and --stage-invite-fg).
+//   own heading says the words. Restyle it as .stage-invite, or set --stage-invite-bg and --stage-invite-fg),
+//   leave ("Press <kbd>Esc</kbd> or scroll to leave", or a function that returns it: markup beside the shrink button
+//   while the frame is grown; call stage.refresh() when its words change. Restyle it as .stage-leave).
+// Esc, when nothing else on the page took it (it does not call preventDefault), makes a grown frame small.
 // Events: join (at once, when the visitor joins in), grow, shrink, change ({ progress, state }, every step).
 // Calls: stage.join() (for a control the module cannot see), stage.shrink(), stage.progress, stage.state, stage.refresh(),
 //   stage.room ({ top, right, bottom, left }: px the frame reaches past the surface now; keep draggable windows inside
@@ -43,6 +46,9 @@ const STYLE = `
 .stage-shrink { position: absolute; top: calc(var(--stage-shrink-top, 10px) - var(--stage-top, 0px)); right: calc(var(--stage-shrink-right, 10px) - var(--stage-right, 0px)); z-index: 120; display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%; background: color-mix(in srgb, CanvasText 12%, Canvas); color: CanvasText; cursor: pointer; }
 .stage-shrink svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 [data-stage="small"] .stage-shrink { display: none; }
+.stage-leave { position: absolute; top: calc(var(--stage-shrink-top, 10px) - var(--stage-top, 0px) + 18px); right: calc(var(--stage-shrink-right, 10px) - var(--stage-right, 0px) + 46px); z-index: 120; translate: 0 -50%; margin: 0; padding: 6px 11px; border-radius: 999px; background: color-mix(in srgb, CanvasText 12%, Canvas); color: CanvasText; font: inherit; font-size: 13px; font-weight: 600; line-height: 1; white-space: nowrap; pointer-events: none; -webkit-user-select: none; user-select: none; }
+.stage-leave kbd { font: inherit; padding: 1px 5px; border-radius: 5px; border: 1px solid color-mix(in srgb, CanvasText 30%, transparent); }
+[data-stage="small"] .stage-leave, .stage-leave:empty { display: none; }
 .stage-invite { position: absolute; left: 0; top: 0; z-index: calc(var(--stage-z, 1100) - 200); margin: 0; padding: 8px 14px; border-radius: 999px; background: var(--stage-invite-bg, CanvasText); color: var(--stage-invite-fg, Canvas); font-family: inherit; font-size: 14px; font-weight: 600; line-height: 1; letter-spacing: 0; white-space: nowrap; box-shadow: 0 8px 20px -10px rgb(0 0 0 / .55); opacity: 0; pointer-events: none; -webkit-user-select: none; user-select: none; transition: opacity 120ms cubic-bezier(0.42, 0, 1, 1); }
 .stage-invite[data-on] { opacity: 1; transition: opacity 160ms cubic-bezier(0, 0, 0.58, 1); }
 `;
@@ -51,7 +57,7 @@ const ICON = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"
 const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
 const frame = () => new Promise((done) => requestAnimationFrame(done));
 
-export function growingStage({ ink, surface, root = surface, tries = null, margin = 16, phoneMargin = 8, motion = null, isFlat = null, invite = "" } = {}) {
+export function growingStage({ ink, surface, root = surface, tries = null, margin = 16, phoneMargin = 8, motion = null, isFlat = null, invite = "", leave = "Press <kbd>Esc</kbd> or scroll to leave" } = {}) {
   if (!(surface instanceof Element)) throw new Error("growingStage needs the stage's surface element.");
   const warn = (words, ...more) => console.warn(`Annotator demo, growing stage: ${words}`, ...more);
   if (!document.querySelector("style[data-growing-stage]")) {
@@ -66,6 +72,11 @@ export function growingStage({ ink, surface, root = surface, tries = null, margi
   const button = Object.assign(document.createElement("button"), { type: "button", className: "stage-shrink", innerHTML: ICON });
   button.setAttribute("aria-label", "Make the demo smaller");
   surface.prepend(button);
+  // Beside the button, how to leave without it: Esc and scrolling. The page can say it its own way (`leave`).
+  const hint = Object.assign(document.createElement("p"), { className: "stage-leave" });
+  hint.setAttribute("aria-hidden", "true");
+  surface.prepend(hint);
+  const sayLeave = () => { const words = typeof leave === "function" ? leave() : leave; if (hint.innerHTML !== words) hint.innerHTML = words || ""; };
 
   const listeners = {}, emit = (name, ...details) => (listeners[name] || []).forEach((fn) => fn(...details));
   const moves = () => (motion ? Boolean(motion()) : !matchMedia("(prefers-reduced-motion: reduce)").matches);
@@ -104,6 +115,7 @@ export function growingStage({ ink, surface, root = surface, tries = null, margi
       if (state !== "small" && (root.dataset.stage || "small") === "small") { padding = html.style.scrollPadding; html.style.scrollPadding = "0px"; }
       else if (state === "small" && padding !== null) { html.style.scrollPadding = padding; padding = null; }
       root.dataset.stage = state;
+      sayLeave();
     }
     const radius = getComputedStyle(root).getPropertyValue("--stage-radius").trim() || "0px";
     // Where the window is smaller than the surface, the frame crops what is in the surface: windows, toolbar, drawings.
@@ -274,13 +286,14 @@ export function growingStage({ ink, surface, root = surface, tries = null, margi
     settling = true;
     try {
       if (!(await still())) { wants = false; warn("the surface is still tilted or moving, so the frame stays small. Flatten it in the `join` event.", surface); return; }
-      if (pressed.size) return;
+      // A shrink while it waited (the button, Esc) wins.
+      if (pressed.size || !wants) return;
       rest();
       const move = placement();
       if (Math.abs(move) > 1) {
         window.scrollBy({ top: move, behavior: moves() ? "smooth" : "instant" });
         await still();
-        if (pressed.size) return;
+        if (pressed.size || !wants) return;
       }
       wants = false;
       anchor = window.scrollY;
@@ -353,6 +366,9 @@ export function growingStage({ ink, surface, root = surface, tries = null, margi
   addEventListener("pointercancel", lift, true);
   // Esc goes back to using apps: it is a way out, so it never opens the frame.
   ink?.on?.("shortcut", (name, how) => { if (!how?.scripted && name !== "use") join(); });
+  // An Esc nothing else took (the engine takes it while drawing, for an open menu or unfinished text) makes the frame
+  // small: in Use apps it is the way out of the demo.
+  addEventListener("keydown", (e) => { if (e.isTrusted && e.key === "Escape" && !e.defaultPrevented && progress > 0) { e.preventDefault(); shrink(); } });
   const controls = typeof tries === "string" ? [...document.querySelectorAll(tries)] : tries ? [...tries] : [];
   for (const control of controls) control.addEventListener("click", (e) => { if (e.isTrusted) join(); });
   button.addEventListener("click", () => shrink());
@@ -398,7 +414,7 @@ export function growingStage({ ink, surface, root = surface, tries = null, margi
     join, shrink, button, scrim,
     // The "Draw here" pill while it is still asking, for a page that wants to look at it; null once the visitor joined.
     get invite() { return cue ? cue.pill : null; },
-    refresh: () => { if (progress > 0) request(); else apply(); },
+    refresh: () => { sayLeave(); if (progress > 0) request(); else apply(); },
     // How far the frame reaches past the surface on each side right now, in px (0 while small): for a page that keeps
     // its windows inside the frame.
     get room() { return { ...room }; },
