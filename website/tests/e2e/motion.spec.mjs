@@ -103,6 +103,7 @@ test("the grown stage has a note with keys to try, which also work as buttons, a
   await expect(desk(page)).toHaveAttribute("data-stage", /grown|between/, {timeout: 8000});
   const note = page.locator("#try-keys");
   await expect(note).toContainText("to click around the apps");
+  await expect(note).toContainText("scroll on to leave");
   await note.getByRole("button", {name: "Hide drawings and tools"}).click();
   await expect(note).toContainText("brings it all back");
   await note.getByRole("button", {name: "Show drawings and tools"}).click();
