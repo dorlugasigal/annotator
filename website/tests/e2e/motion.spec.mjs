@@ -87,8 +87,32 @@ test("a press on the stage draws with the Pen; Escape and Control-Shift-2 switch
   await expect(page.locator("#status")).toHaveText("Using apps.");
   await page.keyboard.press("Control+Shift+2");
   await expect(desk(page)).toHaveAttribute("data-mode", "draw");
+  // The grown stage says how to leave it: the first Esc stops drawing, the next one leaves.
+  await expect(desk(page)).toHaveAttribute("data-stage", "grown");
+  await expect(page.locator(".stage-leave")).toHaveText("Press Esc twice or scroll to leave");
+  await page.keyboard.press("Escape");
+  await expect(desk(page)).toHaveAttribute("data-mode", "use");
+  await expect(desk(page)).toHaveAttribute("data-stage", "grown");
+  await expect(page.locator(".stage-leave")).toHaveText("Press Esc or scroll to leave");
+  await page.keyboard.press("Escape");
+  await expect(desk(page)).toHaveAttribute("data-stage", "small");
+  await page.keyboard.press("Control+Shift+2");
+  await expect(desk(page)).toHaveAttribute("data-mode", "draw");
   await page.locator("#stage-done").click();
   await expect(desk(page)).toHaveAttribute("data-mode", "use");
+});
+
+test("a click on the leaning stage leaves a dot, not a line", async ({page, isMobile}) => {
+  test.skip(isMobile, "A finger joins in with a tap, without drawing.");
+  await page.setViewportSize({width: 1440, height: 900});
+  await page.goto(home);
+  await expect(desk(page)).toHaveClass(/is-scripted/, {timeout: 10_000});
+  await expect(desk(page)).not.toHaveClass(/is-flat/);
+  const box = await desk(page).boundingBox();
+  await page.mouse.click(box.x + box.width * .3, Math.min(860, box.y + box.height * .6));
+  await expect.poll(() => marks(page).count()).toBeGreaterThan(0);
+  const size = await marks(page).last().boundingBox();
+  expect(Math.max(size.width, size.height)).toBeLessThan(10);
 });
 
 test("Try it here brings the stage into view with the Pen ready", async ({page}) => {

@@ -53,8 +53,12 @@ h1 { font-size: clamp(44px, 11.6vw, 84px); line-height: 1; font-weight: 720; let
    frame is the desk's own panel. The button that makes it small again sits in the top right corner. */
 :root { --stage-scrim: var(--page); }
 .stage-plane { --stage-radius: var(--r-panel); }
-.stage-shrink { --stage-shrink-top: 8px; --stage-shrink-right: var(--inset); background: var(--surface-3); color: var(--text); transition: background var(--t-1) ease; }
+.stage-shrink, .stage-leave { --stage-shrink-top: 8px; --stage-shrink-right: var(--inset); }
+.stage-shrink { background: var(--surface-3); color: var(--text); transition: background var(--t-1) ease; }
 .stage-shrink:hover { background: var(--line-strong); }
+.stage-leave { background: var(--surface-3); color: var(--muted); font: 600 13px/1 var(--sans); }
+.stage-leave kbd { color: var(--text); border-color: var(--line-strong); }
+@media (max-width: 599px), (hover: none) { .stage-leave { display: none; } }
 /* "Draw here", the pill that follows the pointer over the stage until the visitor joins in: the accent, as on the
    page's main button and the Drawing chip, in both themes. */
 .stage-invite { --stage-invite-bg: var(--accent-fill); --stage-invite-fg: var(--on-accent); padding: 9px 15px; font: 650 14px/1 var(--sans); box-shadow: inset 0 1px 0 var(--sheen), 0 12px 24px -10px var(--accent-shadow), 0 4px 10px -4px var(--dip); }
@@ -207,7 +211,7 @@ h1 { font-size: clamp(44px, 11.6vw, 84px); line-height: 1; font-weight: 720; let
   .hero { padding-top: 40px; }
   .stage-plane { --tb-h: 113px; --tb-bottom: 14px; --tb-gap: 104px; --inset: 30px; --band: 56px; }
   .mode-chip { top: 14px; }
-  .stage-shrink { --stage-shrink-top: 10px; }
+  .stage-shrink, .stage-leave { --stage-shrink-top: 10px; }
   .stage-plane > .ink-layer { --ink-text: 600 30px/1.1 "Caveat", "Bradley Hand", cursive; }
   /* Stacked, the message sits to the right under the settings, so the arrow has room to come up to them. */
   .win-mail { justify-self: end; width: 58%; margin-top: 26px; }

@@ -95,7 +95,9 @@ const ink = createInk({ surface: desk, toolbarParent: dock, toolbarPosition: "ab
 // Once the visitor joins in (a press on the stage or its toolbar, one of the app's keys, "Try it here"), the desk's
 // frame opens up to fill the window, and scrolling brings it back. The desk itself does not move: in index.html the
 // panel, the cue's ring and the dock carry data-stage-frame and the mode chip data-stage-corner.
-const stage = growingStage({ ink, surface: desk, tries: "[data-try]", motion: () => motion, invite: "Draw here" });
+// The hint beside the frame's shrink button: in Draw the first Esc stops drawing, so it takes two to leave.
+const leaveWords = () => desk.dataset.mode === "draw" ? "Press <kbd>Esc</kbd> twice or scroll to leave" : "Press <kbd>Esc</kbd> or scroll to leave";
+const stage = growingStage({ ink, surface: desk, tries: "[data-try]", motion: () => motion, invite: "Draw here", leave: leaveWords });
 // Joining in ends the script and lays the desk flat (the frame grows only once it is).
 stage.on("join", () => takeOver());
 
@@ -119,8 +121,9 @@ function wordInk() {
 function heroSteps(duration) {
   const letters = wordInk(), size = clamp(letters.h * 0.1, 3, 5.5);
   // An ellipse a little wider than the word, and just tall enough that its corners stay inside with room to spare.
+  // It is drawn Sketchy, as a hand would ring the word.
   const px = letters.h * 0.5, a = letters.w / 2 + px, b = letters.h / 2 / Math.sqrt(Math.max(0.05, 1 - (letters.w / 2 / a) ** 2)) * 0.94;
-  return [{ tool: "ellipse", around: standIn(heroInk, wordInk), padX: px, padY: b - letters.h / 2, rough: 0, size, duration }];
+  return [{ tool: "ellipse", around: standIn(heroInk, wordInk), padX: px, padY: b - letters.h / 2, rough: 2, size, duration }];
 }
 
 // Theme --------------------------------------------------------------------------------------------
@@ -683,7 +686,8 @@ function takeOver(flat = true) {
     if (small && ink.collapsed && !ink.state.hidden) ink.setCollapsed(false);
   });
   // Lying flat is immediate, so the first stroke lands where the pointer is.
-  if (flat && !userFlat) { userFlat = true; lean.value = null; request(); }
+  // It lands now, not on the next frame: the press is mapped onto the flat plane, the same as its release.
+  if (flat && !userFlat) { userFlat = true; lean.value = lean.shown = 0; lean.apply(0); request(); }
 }
 ink.toolbar.addEventListener("pointerdown", (e) => { if (e.isTrusted) takeOver(); }, true);
 // The three keys, pressed while the script plays: the script stops and the key does what it says, whatever the
@@ -712,6 +716,7 @@ ink.on("shortcut", () => { if (!scripted()) takeOver(); });
 const MODE_WORDS = { use: "Using apps.", draw: "Drawing." };
 ink.on("mode", (mode) => {
   desk.dataset.mode = mode;
+  stage.refresh();
   apps.inert = mode === "draw";
   if (scripted()) return;
   if (mode === "draw") takeOver();
